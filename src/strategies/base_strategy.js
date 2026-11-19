@@ -31,14 +31,14 @@ function BaseStrategy(strategyId, userId, options = {}) {
     this.position.orders.forEach((order) => {
       if (!order.currentData) return;
 
-      if (order.tnxType === "BUY") {
-        pnl += order.currentData.get("close") - order.price;
-      } else if (order.tnxType === "SELL") {
-        pnl += order.price - order.currentData.get("close");
-      }
-    })
+      const currentPrice = order.currentData.get("close");
+      const direction = order.tnxType === "SELL" ? -1 : 1;
+      const quantity = Number(order.filledQuantity || order.quantity);
 
-    this.position.pnl = pointsToAmount(pnl);
+      pnl += (currentPrice - order.price) * direction * quantity;
+    });
+
+    this.position.pnl = pnl;
   };
 
   const submitOrdersToProvider = async (orders = []) => {
@@ -48,60 +48,6 @@ function BaseStrategy(strategyId, userId, options = {}) {
       return { ...order, ...brokerOrder };
     }));
   };
-
-  // const recalculatePositionPnl = (position) => {
-  //   const orders = position.orders || [];
-  //   const entryOrders = orders.filter((order) => !order.parentId);
-
-  //   return entryOrders.reduce((pnl, entryOrder) => {
-  //     const exitOrder = orders.find((order) => order.parentId === entryOrder.id && order.status === "FILLED");
-  //     if (!exitOrder) return pnl;
-
-  //     const quantity = Number(exitOrder.filledQuantity || entryOrder.filledQuantity || entryOrder.quantity);
-  //     const entryPrice = Number(entryOrder.price);
-  //     const exitPrice = Number(exitOrder.price);
-  //     const orderPnl = entryOrder.tnxType === "BUY"
-  //       ? (exitPrice - entryPrice) * quantity
-  //       : (entryPrice - exitPrice) * quantity;
-
-  //     return pnl + orderPnl;
-  //   }, 0);
-  // };
-
-  // const trackBrokerExecution = (position, order, isExitOrder = false) => {
-  //   // if (!usesKotakNeo() || !order.orderId || order.orderId === "paper trade") return;
-
-  //   this.serviceProvider.trackOrderExecution(this.userId, order.orderId, async (update) => {
-  //     const status = toOrderStatus(update.ordSt);
-  //     const executionPrice = Number(update.avgPrc);
-  //     const filledQuantity = Number(update.fldQty);
-  //     const orderUpdate = {
-  //       status,
-  //       filledQuantity: Number.isFinite(filledQuantity) ? filledQuantity : order.filledQuantity,
-  //     };
-
-  //     if (Number.isFinite(executionPrice) && executionPrice > 0) {
-  //       orderUpdate.price = executionPrice;
-  //       orderUpdate.taxes = calculateCharges(executionPrice, order.quantity, order.tnxType);
-  //     }
-
-  //     if (update.exOrdId) orderUpdate.remarks = `Exchange order: ${update.exOrdId}`;
-
-  //     await Order.update(orderUpdate, { where: { id: order.id } });
-  //     Object.assign(order, orderUpdate);
-
-  //     if (isExitOrder && status === "FILLED") {
-  //       const pnl = recalculatePositionPnl(position);
-  //       position.pnl = pnl;
-  //       await Position.update({ pnl }, { where: { id: position.id } });
-  //     }
-
-  //     this.position = position;
-  //     this.publishPositionToRedis();
-  //   }).catch((error) => {
-  //     logger.error("Strategy broker order tracking error:", this.constructor.name, error);
-  //   });
-  // };
 
   const parseProperties = {
     entryTime: (time) => moment(time),
@@ -196,8 +142,6 @@ function BaseStrategy(strategyId, userId, options = {}) {
         order.id = ordersInDb[index]?.id
       });
 
-      // position.orders.forEach((order) => trackBrokerExecution(position, order));
-
       this.updateProperties({ position });
 
       redisService.publish(REDIS.CHANNEL.POSITION.NEW(this.serverId), {
@@ -264,8 +208,6 @@ function BaseStrategy(strategyId, userId, options = {}) {
         order.id = exitOrdersInDb[index]?.id
       });
       position.orders.push(...submittedExitOrders);
-
-      // submittedExitOrders.forEach((order) => trackBrokerExecution(position, order, true));
 
       Object.assign(position, closedPosition);
       this.position = position;

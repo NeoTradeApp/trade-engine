@@ -104,24 +104,8 @@ function OptionSellStraddle(strategyId, userId, options) {
     }
   };
 
-  this.updatePnL = () => {
-    const cePrice = niftyOptionCE.get("close");
-    const pePrice = niftyOptionPE.get("close");
-
-    const pnl =
-      (this.position.ceEntry - cePrice) +
-      (this.position.peEntry - pePrice);
-
-    this.position.pnl = pointsToAmount(pnl);
-  };
-
   const preparePosition = () => {
-    const cePrice = niftyOptionCE.get("close");
-    const pePrice = niftyOptionPE.get("close");
-
     return {
-      ceEntry: cePrice,
-      peEntry: pePrice,
       strikePrice: niftyOptionCE?.strikePrice || niftyOptionPE?.strikePrice,
       entryPrice: niftyIndex.get("close"),
 

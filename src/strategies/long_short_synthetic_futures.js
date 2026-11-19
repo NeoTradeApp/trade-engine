@@ -127,25 +127,6 @@ function LongShortSyntheticFutures(strategyId, userId, options) {
     }
   };
 
-  this.updatePnL = () => {
-    const cePrice = niftyOptionCE.get("close");
-    const pePrice = niftyOptionPE.get("close");
-
-    let pnl = 0;
-
-    if (this.position.direction === LONG_POSITION) {
-      pnl =
-        (cePrice - this.position.ceEntry) -
-        (pePrice - this.position.peEntry);
-    } else {
-      pnl =
-        -(cePrice - this.position.ceEntry) +
-        (pePrice - this.position.peEntry);
-    }
-
-    this.position.pnl = pointsToAmount(pnl);
-  };
-
   const enterLong = () => {
     // BUY CE + SELL PE
     this.enterPosition({
@@ -175,12 +156,7 @@ function LongShortSyntheticFutures(strategyId, userId, options) {
   };
 
   const preparePosition = () => {
-    const cePrice = niftyOptionCE.get("close");
-    const pePrice = niftyOptionPE.get("close");
-
     return {
-      ceEntry: cePrice,
-      peEntry: pePrice,
       strikePrice: niftyOptionCE?.strikePrice || niftyOptionPE?.strikePrice,
       entryPrice: niftyFutures.get("close"),
 

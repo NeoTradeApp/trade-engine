@@ -115,16 +115,8 @@ function OptionSellScalping_1_2(strategyId, userId, options) {
     }
   };
 
-  this.updatePnL = () => {
-    const optionPrice = niftyOption.get("close");
-    this.position.pnl = pointsToAmount(this.position.optionPrice - optionPrice);
-  };
-
   const preparePosition = () => {
-    const optionPrice = niftyOption.get("close");
-
     return {
-      optionPrice,
       strikePrice: niftyOption?.strikePrice,
       entryPrice: niftyIndex.get("close"),
 
