@@ -57,8 +57,7 @@ function OptionSellStrangle(strategyId, userId, options) {
 
   const submitMarketOrder = (watcher, tnxType, price) => {
     const tradingSymbol = watcher.get("tradingSymbol");
-
-    return this.serviceProvider.placeMarketOrder(this.userId, {
+    const order = {
       tradingSymbol,
       symbol: tradingSymbol,
       exchangeSegment: watcher.get("exchangeSegment"),
@@ -69,7 +68,11 @@ function OptionSellStrangle(strategyId, userId, options) {
       quantity: QUANTITY,
       productType: "NRML",
       orderType: "MARKET",
-    });
+    }
+
+    if (tnxType === "BUY" && price <= 0.06) return;
+
+    return this.serviceProvider.placeMarketOrder(this.userId, order);
   };
 
   const destroyWatcher = (type) => {
@@ -101,6 +104,109 @@ function OptionSellStrangle(strategyId, userId, options) {
     orders: [leg.entryOrder],
     ...updates,
   });
+
+  const calculateMarkToMarketPnL = (orders) =>
+    orders.reduce((pnl, order) => {
+      if (!order.currentData) return pnl;
+
+      const currentPrice = order.currentData.get("close");
+      const direction = order.tnxType === "SELL" ? -1 : 1;
+      const orderPnL = (currentPrice - order.price) * direction;
+
+      const quantity = Number(order.filledQuantity || order.quantity);
+
+      return pnl + orderPnL * quantity;
+    }, 0);
+
+  const calculateRealizedPnL = (orders) =>
+    orders.reduce((pnl, order) => {
+      if (order.tnxType !== "BUY" && order.tnxType !== "SELL") return pnl;
+
+      const quantity = Number(order.filledQuantity || order.quantity);
+      const direction = order.tnxType === "SELL" ? 1 : -1;
+
+      return pnl + direction * order.price * quantity;
+    }, 0);
+
+  const updatePositionFromOrders = async (leg) => {
+    const orders = leg.closedOrders || [leg.entryOrder];
+    const isClosed = leg.position.status === "CLOSED";
+    const pnl = isClosed
+      ? calculateRealizedPnL(orders)
+      : calculateMarkToMarketPnL(orders);
+
+    leg.position.pnl = pnl;
+
+    if (isClosed) {
+      await Position.update(
+        { pnl },
+        { where: { id: leg.positionId, status: "CLOSED" } }
+      );
+    } else if (legs[leg.entryOrder.type] === leg) {
+      await saveState();
+    }
+
+    publishPosition(
+      REDIS.CHANNEL.POSITION.UPDATE,
+      positionPayload(leg, { orders, pnl })
+    );
+  };
+
+  const scheduleOrderUpdate = (data, order, leg) => {
+    const orderId = data?.nOrdNo || data?.orderId;
+    if (!orderId || typeof this.serviceProvider.getOrder !== "function") return;
+
+    setTimeout(async () => {
+      try {
+        const session = this.serviceProvider.getTradingSession
+          ? await this.serviceProvider.getTradingSession(this.userId)
+          : undefined;
+        const brokerOrder = await this.serviceProvider.getOrder(orderId, session);
+        if (!brokerOrder) {
+          throw new Error(`Broker order ${orderId} was not found`);
+        }
+
+        const brokerStatus = String(
+          brokerOrder.stat || brokerOrder.status || ""
+        ).toUpperCase();
+        const status = {
+          COMPLETE: "FILLED",
+          FILLED: "FILLED",
+          OPEN: "OPEN",
+          PARTIAL: "PARTIAL",
+          "PARTIALLY FILLED": "PARTIAL",
+          CANCELLED: "CANCELLED",
+          REJECTED: "REJECTED",
+        }[brokerStatus];
+        const executionPrice = Number(brokerOrder.avgPrc || brokerOrder.price);
+        const filledQuantity = Number(
+          brokerOrder.fldQty || brokerOrder.filledQuantity
+        );
+        const orderUpdates = {};
+
+        if (status) orderUpdates.status = status;
+        if (Number.isFinite(executionPrice) && executionPrice > 0) {
+          orderUpdates.price = executionPrice;
+          orderUpdates.taxes = calculateCharges(
+            executionPrice,
+            Number.isFinite(filledQuantity)
+              ? filledQuantity
+              : order.quantity,
+            order.tnxType
+          );
+        }
+        if (Number.isFinite(filledQuantity) && filledQuantity >= 0) {
+          orderUpdates.filledQuantity = filledQuantity;
+        }
+
+        await Order.update(orderUpdates, { where: { id: order.id } });
+        Object.assign(order, orderUpdates);
+        await updatePositionFromOrders(leg);
+      } catch (error) {
+        logger.error("OptionSellStrangle broker order update error:", error);
+      }
+    }, 2000);
+  };
 
   const getWatcher = (type, strikePrice) => {
     if (
@@ -238,7 +344,7 @@ function OptionSellStrangle(strategyId, userId, options) {
     const watcher = getWatcher(type, strikePrice);
     const premium = getPremium(watcher);
 
-    if (premium === null) return;
+    if (premium === null || premium < 2) return;
 
     const now = todayTimeIst();
 
@@ -301,6 +407,8 @@ function OptionSellStrangle(strategyId, userId, options) {
         watcher,
       };
 
+      scheduleOrderUpdate(brokerOrder, legs[type].entryOrder, legs[type]);
+
       nextEntryAt[type] = null;
       await saveState();
       publishPosition(
@@ -331,7 +439,6 @@ function OptionSellStrangle(strategyId, userId, options) {
     if (!leg) return;
 
     const entryOrder = leg.entryOrder;
-    const grossPnl = (leg.entryPremium - premium) * QUANTITY;
 
     const transaction = await sequelize.transaction();
 
@@ -363,6 +470,12 @@ function OptionSellStrangle(strategyId, userId, options) {
         },
         { transaction }
       );
+      const exitOrder = {
+        ...toPlainObject(exitOrderRecord),
+        currentData: leg.watcher,
+      };
+      const closedOrders = [entryOrder, exitOrder];
+      const grossPnl = calculateRealizedPnL(closedOrders);
 
       await Position.update(
         {
@@ -387,14 +500,17 @@ function OptionSellStrangle(strategyId, userId, options) {
         pnl: grossPnl,
         exitTime: todayTimeIst(),
         exitPrice: indexPrice,
-        orders: [
-          entryOrder,
-          {
-            ...toPlainObject(exitOrderRecord),
-            currentData: leg.watcher,
-          },
-        ],
+        orders: closedOrders,
       });
+
+      Object.assign(leg.position, {
+        status: "CLOSED",
+        pnl: grossPnl,
+        exitTime: closedPosition.exitTime,
+        exitPrice: indexPrice,
+      });
+      leg.closedOrders = closedOrders;
+      scheduleOrderUpdate(brokerOrder, exitOrder, leg);
 
       legs[type] = null;
       destroyWatcher(type);
@@ -427,12 +543,13 @@ function OptionSellStrangle(strategyId, userId, options) {
       const premium = getPremium(leg.watcher);
       if (premium === null) return;
 
-      const pnlPoints = leg.entryPremium - premium;
+      const pnl = calculateMarkToMarketPnL(positionPayload(leg).orders);
+      const pnlPoints = pnl / QUANTITY;
 
       publishPosition(
         REDIS.CHANNEL.POSITION.UPDATE,
         positionPayload(leg, {
-          pnl: pnlPoints * QUANTITY,
+          pnl,
           exitPrice: indexPrice,
           currentPrice: premium,
         }),

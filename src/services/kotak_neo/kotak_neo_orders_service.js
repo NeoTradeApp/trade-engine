@@ -1,6 +1,5 @@
 const { logger } = require("winston");
 const { REDIS, EVENT, SERVICE_PROVIDERS } = require("@constants");
-const { delay } = require("@utils");
 const { redisService } = require("../redis");
 const BaseService = require("../base_service");
 
@@ -39,7 +38,7 @@ function KotakNeoOrdersService() {
     const response = await this.callApi(
       method,
       path,
-      data ? (new URLSearchParams({ jData: JSON.stringify(data) }).toString()) : {},
+      data || {},
       {
         baseUrl: session.baseUrl,
         headers: {
@@ -70,7 +69,7 @@ function KotakNeoOrdersService() {
     return response.data?.[0];
   };
 
-  this.placeMarketOrder = async (userId, order) => {
+  this.placeMarketOrder = async (userId, order, callback) => {
     const session = await this.getTradingSession(userId);
     const tradingSymbol = order.tradingSymbol || order.symbol;
 
@@ -105,22 +104,53 @@ function KotakNeoOrdersService() {
       throw new Error("Kotak Neo rejected the order");
     }
 
-    await delay(2000);
-
-    const brokerOrder = await this.getOrder(data.nOrdNo);
-    const brokerOrderStatus = String(brokerOrder?.stat || "").toUpperCase();
-    const isOrderClosed = ["COMPLETE", "REJECTED", "CANCELLED"].includes(brokerOrderStatus);
-
-    return {
+    const brokerOrder = {
+      // ...order,
       orderId: data.nOrdNo,
       exchange: payload.es,
       tradingSymbol,
-      price: brokerOrder?.avgPrc || order.price,
-      status: isOrderClosed ? brokerOrderStatus : "OPEN",
-      filledQuantity: brokerOrder?.fldQty || 0,
+      status: "OPEN",
       serviceProviderUserId: userId,
       serviceProviderName: SERVICE_PROVIDERS.KOTAKNEO,
     };
+
+    callback && scheduleOrderUpdate(brokerOrder, session, callback);
+
+    return brokerOrder;
+  };
+
+  const scheduleOrderUpdate = (order, session, callback) => {
+    const orderId = order?.orderId;
+    if (!orderId) return;
+
+    setTimeout(async () => {
+      try {
+        const brokerOrder = await this.getOrder(orderId, session);
+        if (!brokerOrder) {
+          throw new Error(`Broker order ${orderId} was not found`);
+        }
+
+        const brokerOrderStatus = String(brokerOrder.stat).toUpperCase();
+        const status = {
+          COMPLETE: "FILLED",
+          FILLED: "FILLED",
+          OPEN: "OPEN",
+          PARTIAL: "PARTIAL",
+          "PARTIALLY FILLED": "PARTIAL",
+          CANCELLED: "CANCELLED",
+          REJECTED: "REJECTED",
+        }[brokerOrderStatus];
+
+        callback && callback({
+          ...order,
+          price: brokerOrder?.avgPrc || order.price,
+          status: status || "OPEN",
+          filledQuantity: brokerOrder?.fldQty || 0,
+        });
+      } catch (error) {
+        logger.error(error);
+      }
+    }, 1000);
   };
 }
 

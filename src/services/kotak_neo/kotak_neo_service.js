@@ -8,7 +8,7 @@ const { getErrorMessage, downloadAndParseCsv, getNiftyWeeklyExpiry, getNiftyMont
 const { KOTAK_NEO_MARKET_DATA_BASE_URL, KOTAK_NEO_ACCESS_TOKEN, NIFTY_LAST_TRADED_VALUE } = process.env;
 const KOTAK_NEO_EXPIRY_ADDITION = 315511200;
 
-const OPTION_CHAIN_DEPTH = 10;
+const OPTION_CHAIN_DEPTH = 30;
 const NIFTY_STRIKE_PRICE_INTERVAL = 50;
 
 function KotakNeoService() {

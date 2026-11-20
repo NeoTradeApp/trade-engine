@@ -13,8 +13,6 @@ function PaperTradingOrderService() {
     serviceProviderUserId: userId,
     serviceProviderName: "paper trade",
   });
-
-  this.trackOrderExecution = () => { };
 }
 
 const paperTradingOrderService = new PaperTradingOrderService();

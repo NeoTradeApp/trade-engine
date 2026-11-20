@@ -1,10 +1,18 @@
 const moment = require("moment");
 const { logger } = require("winston");
 const { sequelize, Position, Order } = require("@models");
-const { redisService, kotakNeoOrdersService } = require("@services");
-const { appEvents } = require("@events")
-const { REDIS, EVENT, STRATEGY, SERVICE_PROVIDERS } = require("@constants")
-const { generateRandomId, isMarketOpen, isEmpty, selectKeys, todayTimeIst, calculateCharges, calculateBrokerage } = require("@utils");
+const { redisService } = require("@services");
+const { REDIS } = require("@constants")
+const {
+  generateRandomId,
+  isMarketOpen,
+  isEmpty,
+  selectKeys,
+  todayTimeIst,
+  calculateCharges,
+  calculateBrokerage,
+  debounce
+} = require("@utils");
 const { getProviderOrderService } = require("./provider_services");
 const { DEFAULT_SERVER_ID } = process.env;
 
@@ -41,9 +49,29 @@ function BaseStrategy(strategyId, userId, options = {}) {
     this.position.pnl = pnl;
   };
 
-  const submitOrdersToProvider = async (orders = []) => {
+  const submitOrdersToProvider = async (orders = [], position) => {
     return await Promise.all(orders.map(async (order) => {
-      const brokerOrder = await this.serviceProvider.placeMarketOrder(this.userId, order);
+      const brokerOrder =
+        await this.serviceProvider.placeMarketOrder(
+          this.userId,
+          order,
+          async (brokerOrder) => {
+            const positionOrder = position.orders.find((_) => _.orderId === brokerOrder.orderId);
+            if (!positionOrder) return;
+
+            const orderUpdate = selectKeys(brokerOrder, "price", "status", "filledQuantity");
+            orderUpdate.taxes = calculateCharges(
+              brokerOrder.price,
+              brokerOrder.filledQuantity,
+              brokerOrder.tnxType,
+            );
+
+            await Order.update(orderUpdate, { where: { id: positionOrder.id } });
+            Object.assign(positionOrder, orderUpdate);
+
+            await updatePositionFromOrders(position);
+          }
+        );
 
       return { ...order, ...brokerOrder };
     }));
@@ -132,15 +160,16 @@ function BaseStrategy(strategyId, userId, options = {}) {
     const transaction = await sequelize.transaction();
     try {
       const positionInDb = await createPosition(pos, transaction);
-      const orders = await submitOrdersToProvider(pos.orders);
-      const position = { ...positionInDb, ...pos, orders };
+      const position = { ...positionInDb, ...pos };
+      const orders = await submitOrdersToProvider(pos.orders, position);
 
       const ordersInDb = await createOrders(positionInDb?.id, orders, transaction);
       await transaction.commit();
 
-      position.orders.forEach((order, index) => {
+      orders.forEach((order, index) => {
         order.id = ordersInDb[index]?.id
       });
+      position.orders = orders;
 
       this.updateProperties({ position });
 
@@ -200,7 +229,7 @@ function BaseStrategy(strategyId, userId, options = {}) {
     const transaction = await sequelize.transaction();
     try {
       await updatePosition(position.id, closedPosition, transaction);
-      const submittedExitOrders = await submitOrdersToProvider(exitOrders);
+      const submittedExitOrders = await submitOrdersToProvider(exitOrders, position);
       const exitOrdersInDb = await createOrders(position?.id, submittedExitOrders, transaction);
       await transaction.commit();
 
@@ -252,6 +281,29 @@ function BaseStrategy(strategyId, userId, options = {}) {
       });
     }
   };
+
+  const calculateRealizedPnL = (orders) =>
+    orders.reduce((pnl, order) => {
+      if (order.tnxType !== "BUY" && order.tnxType !== "SELL") return pnl;
+
+      const price = Number(order.price);
+      const quantity = Number(order.filledQuantity || order.quantity);
+      if (!Number.isFinite(price) || !Number.isFinite(quantity)) return pnl;
+
+      const direction = order.tnxType === "SELL" ? 1 : -1;
+      return pnl + direction * price * quantity;
+    }, 0);
+
+  const updatePositionFromOrders = debounce(async (position) => {
+    if (position.status === "CLOSED") {
+      const pnl = calculateRealizedPnL(position.orders);
+      position.pnl = pnl;
+      await Position.update({ pnl }, { where: { id: position.id } });
+    } else {
+      this.updateProperties({ position });
+      this.publishPositionToRedis();
+    }
+  }, 1000);
 
   const createPosition = async (position, transaction) => {
     const positionInDb = await Position.create(
