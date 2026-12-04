@@ -15,6 +15,7 @@ const OptionSellScalpingHft = require("./option_sell_scalping_hft");
 const OptionSellStrangle = require("./option_sell_strangle");
 const OptionSellScalpingHftTrend = require("./option_sell_scalping_hft_trend");
 const OptionSellScalping_1_2 = require("./option_sell_scalping_1_2");
+const OptionSellScalpingHftReal = require("./option_sell_scalping_hft_real");
 
 function UserStrategies(userId) {
   this.userId = userId;
@@ -35,6 +36,7 @@ function UserStrategies(userId) {
     [STRATEGY.OPTION_SELL_STRANGLE]: OptionSellStrangle,
     [STRATEGY.OPTION_SELL_SCALPING_HFT_TREND]: OptionSellScalpingHftTrend,
     [STRATEGY.OPTION_SELL_SCALPING_1_2]: OptionSellScalping_1_2,
+    [STRATEGY.OPTION_SELL_SCALPING_HFT_REAL]: OptionSellScalpingHftReal,
   };
 
   this.deployAll = async () => {

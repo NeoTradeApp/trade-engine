@@ -303,7 +303,7 @@ function BaseStrategy(strategyId, userId, options = {}) {
       this.updateProperties({ position });
       this.publishPositionToRedis();
     }
-  }, 1000);
+  }, "1s");
 
   const createPosition = async (position, transaction) => {
     const positionInDb = await Position.create(

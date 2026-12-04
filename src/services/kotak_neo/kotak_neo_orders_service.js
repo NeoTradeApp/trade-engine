@@ -105,7 +105,7 @@ function KotakNeoOrdersService() {
     }
 
     const brokerOrder = {
-      // ...order,
+      ...order,
       orderId: data.nOrdNo,
       exchange: payload.es,
       tradingSymbol,
