@@ -263,7 +263,7 @@ function OptionSellStrangle(strategyId, userId, options) {
 
   this.initializeProperties = () => {
     this.properties = {
-      entryTime: todayTimeIst({ hour: 9, minute: 45 }),
+      entryTime: todayTimeIst({ hour: 10, minute: 0 }),
       exitTime: todayTimeIst({ hour: 15, minute: 14 }),
       strangle: {
         legs: { CE: null, PE: null },
