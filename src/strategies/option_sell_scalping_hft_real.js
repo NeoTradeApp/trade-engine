@@ -16,7 +16,6 @@ function OptionSellScalpingHftReal(strategyId, userId, options) {
   const STOPLOSS = -15;
   const EMA_DISTANCE_THRESHOLD = 5;
   const TRADE_INTERVAL_IN_MINUTES = 1;
-
   let niftyOption = null;
 
   const pointsToAmount = (point) => point * noOfLots * LOT_SIZE;
@@ -85,7 +84,6 @@ function OptionSellScalpingHftReal(strategyId, userId, options) {
 
     const atmStrikePrice = Math.round(price / 100) * 100;
     selectOTMOption(atmStrikePrice, direction);
-
     if (!niftyOption.get("close")) return;
 
     this.enterPosition({
@@ -111,7 +109,7 @@ function OptionSellScalpingHftReal(strategyId, userId, options) {
         exitPrice: niftyIndex.get("close"),
       });
 
-      niftyOption.destroy();
+      niftyOption?.destroy();
       niftyOption = null;
 
       this.updateProperties({
@@ -135,7 +133,7 @@ function OptionSellScalpingHftReal(strategyId, userId, options) {
   this.stop = () => {
     baseStop();
     // niftyIndex.destroy();
-    niftyOption.destroy();
+    niftyOption?.destroy();
   };
 }
 

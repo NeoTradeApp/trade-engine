@@ -27,6 +27,8 @@ function BaseStrategy(strategyId, userId, options = {}) {
   this.properties = {};
 
   let marketFeedTimer = null;
+  let entryPending = false;
+  let exitPending = false;
 
   this.initializeProperties = () => { };
   this.isEntered = () => !isEmpty(this.position);
@@ -157,8 +159,12 @@ function BaseStrategy(strategyId, userId, options = {}) {
   };
 
   this.enterPosition = async (pos) => {
-    const transaction = await sequelize.transaction();
+    if (entryPending || this.isEntered()) return null;
+
+    entryPending = true;
+    let transaction;
     try {
+      transaction = await sequelize.transaction();
       const positionInDb = await createPosition(pos, transaction);
       const position = { ...positionInDb, ...pos };
       const orders = await submitOrdersToProvider(pos.orders, position);
@@ -180,54 +186,58 @@ function BaseStrategy(strategyId, userId, options = {}) {
 
       return position;
     } catch (error) {
-      transaction.rollback();
+      if (transaction) await transaction.rollback();
       logger.error("Strategy Error:", this.constructor.name, "enterPosition", error);
       // throw error;
+    } finally {
+      entryPending = false;
     }
   };
 
   this.exitPosition = async (position) => {
-    if (!position || position.status !== "ACTIVE") {
+    if (exitPending || !position || position.status !== "ACTIVE") {
       return null;
     }
 
-    let pnl = 0;
-    const exitOrders = [];
-    for (const orderDetails of position.orders) {
-      const { currentData, ...entryOrder } = orderDetails;
+    exitPending = true;
+    let transaction;
+    try {
+      let pnl = 0;
+      const exitOrders = [];
+      for (const orderDetails of position.orders) {
+        const { currentData, ...entryOrder } = orderDetails;
 
-      const reverseSide = entryOrder.tnxType === "BUY" ? "SELL" : "BUY";
-      const ltp = currentData?.currentCandle?.close || entryOrder.price;
+        const reverseSide = entryOrder.tnxType === "BUY" ? "SELL" : "BUY";
+        const ltp = currentData?.currentCandle?.close || entryOrder.price;
 
-      const exitOrder = {
-        ...entryOrder,
-        id: undefined,
-        parentId: entryOrder.id, // link to entry
-        tnxType: reverseSide,
-        price: ltp,
-        orderId: `exit paper trade`,
-        brokerage: calculateBrokerage(),
-        taxes: calculateCharges(ltp, entryOrder.quantity, reverseSide),
+        const exitOrder = {
+          ...entryOrder,
+          id: undefined,
+          parentId: entryOrder.id, // link to entry
+          tnxType: reverseSide,
+          price: ltp,
+          orderId: `exit paper trade`,
+          brokerage: calculateBrokerage(),
+          taxes: calculateCharges(ltp, entryOrder.quantity, reverseSide),
+        };
+
+        exitOrders.push(exitOrder);
+
+        if (entryOrder.tnxType === "BUY") {
+          pnl += (exitOrder.price - entryOrder.price) * entryOrder.quantity;
+        } else {
+          pnl += (entryOrder.price - exitOrder.price) * entryOrder.quantity;
+        }
+      }
+
+      const closedPosition = {
+        status: "CLOSED",
+        pnl,
+        exitTime: todayTimeIst(),
+        exitPrice: position.exitPrice,
       };
 
-      exitOrders.push(exitOrder);
-
-      if (entryOrder.tnxType === "BUY") {
-        pnl += (exitOrder.price - entryOrder.price) * entryOrder.quantity;
-      } else {
-        pnl += (entryOrder.price - exitOrder.price) * entryOrder.quantity;
-      }
-    }
-
-    const closedPosition = {
-      status: "CLOSED",
-      pnl,
-      exitTime: todayTimeIst(),
-      exitPrice: position.exitPrice,
-    };
-
-    const transaction = await sequelize.transaction();
-    try {
+      transaction = await sequelize.transaction();
       await updatePosition(position.id, closedPosition, transaction);
       const submittedExitOrders = await submitOrdersToProvider(exitOrders, position);
       const exitOrdersInDb = await createOrders(position?.id, submittedExitOrders, transaction);
@@ -244,9 +254,11 @@ function BaseStrategy(strategyId, userId, options = {}) {
 
       this.updateProperties({ position: undefined });
     } catch (error) {
-      transaction.rollback();
+      if (transaction) await transaction.rollback();
       logger.error("Strategy Error:", this.constructor.name, "exitPosition", error);
       // throw error;
+    } finally {
+      exitPending = false;
     }
   };
 
@@ -273,11 +285,11 @@ function BaseStrategy(strategyId, userId, options = {}) {
     serviceProviderName: "paper trade",
   });
 
-  this.publishPositionToRedis = () => {
+  this.publishPositionToRedis = (position) => {
     if (this.serverId) {
       redisService.publish(REDIS.CHANNEL.POSITION.UPDATE(this.serverId), {
         userId: this.userId,
-        position: this.position,
+        position: position || this.position,
       });
     }
   };
@@ -299,6 +311,7 @@ function BaseStrategy(strategyId, userId, options = {}) {
       const pnl = calculateRealizedPnL(position.orders);
       position.pnl = pnl;
       await Position.update({ pnl }, { where: { id: position.id } });
+      this.publishPositionToRedis(position);
     } else {
       this.updateProperties({ position });
       this.publishPositionToRedis();

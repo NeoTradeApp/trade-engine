@@ -150,7 +150,7 @@ function KotakNeoOrdersService() {
       } catch (error) {
         logger.error(error);
       }
-    }, 1000);
+    }, 2000);
   };
 }
 
