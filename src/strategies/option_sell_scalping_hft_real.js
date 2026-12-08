@@ -86,6 +86,9 @@ function OptionSellScalpingHftReal(strategyId, userId, options) {
     selectOTMOption(atmStrikePrice, direction);
     if (!niftyOption.get("close")) return;
 
+    const premium = niftyOption?.get("close");
+    if (!premium || premium < 2) return;
+
     this.enterPosition({
       ...preparePosition(),
       direction: direction,

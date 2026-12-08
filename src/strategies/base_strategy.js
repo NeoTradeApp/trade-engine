@@ -53,6 +53,8 @@ function BaseStrategy(strategyId, userId, options = {}) {
 
   const submitOrdersToProvider = async (orders = [], position) => {
     return await Promise.all(orders.map(async (order) => {
+      if (order.tnxType === "BUY" && order.price <= 0.06) return order;
+
       const brokerOrder =
         await this.serviceProvider.placeMarketOrder(
           this.userId,

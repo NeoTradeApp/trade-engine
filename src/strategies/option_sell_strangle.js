@@ -70,7 +70,7 @@ function OptionSellStrangle(strategyId, userId, options) {
       orderType: "MARKET",
     }
 
-    if (tnxType === "BUY" && price <= 0.06) return;
+    if (tnxType === "BUY" && price <= 0.06) return order;
 
     return this.serviceProvider.placeMarketOrder(this.userId, order);
   };
