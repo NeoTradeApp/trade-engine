@@ -16,7 +16,7 @@ const {
 const { getProviderOrderService } = require("./provider_services");
 const { DEFAULT_SERVER_ID } = process.env;
 
-const MARKET_TICK_INTERVAL_MS = 600;
+const DEFAULT_MARKET_TICK_INTERVAL_MS = 600;
 
 function BaseStrategy(strategyId, userId, options = {}) {
   this.strategyId = strategyId || generateRandomId(5);
@@ -110,7 +110,10 @@ function BaseStrategy(strategyId, userId, options = {}) {
 
   this.updateProperties = (props) => {
     Object.assign(this.properties, props);
-    this.position = this.properties.position;
+
+    if (Object.prototype.hasOwnProperty.call(props, "position")) {
+      this.position = props.position;
+    }
 
     this.savePropertiesToRedis();
   };
@@ -141,7 +144,7 @@ function BaseStrategy(strategyId, userId, options = {}) {
   };
 
   const listenMarketFeed = () => {
-    marketFeedTimer = setInterval(this.processMarketTick, MARKET_TICK_INTERVAL_MS);
+    marketFeedTimer = setInterval(this.processMarketTick, this.marketTickIntervalMs || DEFAULT_MARKET_TICK_INTERVAL_MS);
   };
 
   const stopMarketFeed = () => {

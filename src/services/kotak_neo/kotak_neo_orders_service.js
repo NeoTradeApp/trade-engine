@@ -3,6 +3,8 @@ const { REDIS, EVENT, SERVICE_PROVIDERS } = require("@constants");
 const { redisService } = require("../redis");
 const BaseService = require("../base_service");
 
+const PROVIDER_ORDER_UPDATE_DELAY_MS = 2000;
+
 const toKotakOrderType = (orderType = "MARKET") => ({
   MARKET: "MKT",
   LIMIT: "L",
@@ -150,7 +152,7 @@ function KotakNeoOrdersService() {
       } catch (error) {
         logger.error(error);
       }
-    }, 2000);
+    }, PROVIDER_ORDER_UPDATE_DELAY_MS);
   };
 }
 
