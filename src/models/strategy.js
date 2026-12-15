@@ -17,7 +17,7 @@ module.exports = (sequelize, DataTypes) => {
         primaryKey: true,
         defaultValue: DataTypes.UUIDV4,
       },
-      strategyId: {
+      friendlyId: {
         type: DataTypes.STRING,
         unique: true,
       },

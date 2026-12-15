@@ -46,7 +46,7 @@ function UserStrategies(userId) {
 
     strategies.forEach((_) => {
       const strategyFromDB = _.toJSON();
-      const StrategyClass = strategiesMappings[strategyFromDB?.strategyName];
+      const StrategyClass = strategiesMappings[strategyFromDB?.friendlyId];
 
       if (StrategyClass) {
         const strategy = new StrategyClass(strategyFromDB.id, this.userId, strategyFromDB);
