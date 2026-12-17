@@ -1,6 +1,5 @@
-const { appEvents } = require("@events")
-const { REDIS, SERVICE_PROVIDERS, STRATEGY } = require("@constants")
-const { redisService, niftyFuturesWatchService: niftyFutures, NiftyOptionsWatchService } = require("@services");
+const { STRATEGY } = require("@constants")
+const { niftyFuturesWatchService: niftyFutures, NiftyOptionsWatchService } = require("@services");
 const { todayTimeIst, getNiftyWeeklyExpiry } = require("@utils");
 const BaseStrategy = require("./base_strategy");
 
@@ -20,8 +19,6 @@ function LongShortSyntheticFutures50200(strategyId, userId, options) {
   const TRAILING_STOPLOSS = 75;
   const TRAIL_STOPLOSS_AT = 25;
   const TRADE_INTERVAL_IN_MINUTES = 11;
-  const BROKERAGE = 10;
-  const TAXES = 15;
 
   let niftyOptionCE = null;
   let niftyOptionPE = null;

@@ -1,10 +1,7 @@
-const { appEvents } = require("@events")
-const { REDIS, SERVICE_PROVIDERS, STRATEGY } = require("@constants")
-const { redisService, niftyIndexWatchService: niftyIndex, NiftyOptionsWatchService } = require("@services");
+const { STRATEGY } = require("@constants")
+const { niftyIndexWatchService: niftyIndex, NiftyOptionsWatchService } = require("@services");
 const { todayTimeIst, getNiftyWeeklyExpiry } = require("@utils");
 const BaseStrategy = require("./base_strategy");
-
-const { NIFTY_WEEKLY_EXPIRY } = process.env;
 
 function OptionSellScalping_1_2(strategyId, userId, options) {
   BaseStrategy.call(this, strategyId, userId, options);

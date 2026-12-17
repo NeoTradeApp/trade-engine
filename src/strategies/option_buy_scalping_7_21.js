@@ -1,10 +1,7 @@
-const { appEvents } = require("@events")
-const { REDIS, SERVICE_PROVIDERS, STRATEGY } = require("@constants")
-const { redisService, niftyIndexWatchService: niftyIndex, NiftyOptionsWatchService } = require("@services");
+const { STRATEGY } = require("@constants")
+const { niftyIndexWatchService: niftyIndex, NiftyOptionsWatchService } = require("@services");
 const { todayTimeIst, getNiftyWeeklyExpiry } = require("@utils");
 const BaseStrategy = require("./base_strategy");
-
-const { NIFTY_WEEKLY_EXPIRY } = process.env;
 
 function OptionBuyScalping0721(strategyId, userId, options) {
   BaseStrategy.call(this, strategyId, userId, options);
@@ -20,8 +17,6 @@ function OptionBuyScalping0721(strategyId, userId, options) {
   const EMA_DISTANCE_THRESHOLD = 5;
   const PAUSE_AFTER_WIN_IN_MINUTES = 5;
   const PAUSE_AFTER_LOSS_IN_MINUTES = 10;
-  const BROKERAGE = 10;
-  const TAXES = 15;
 
   let niftyOption = null;
 

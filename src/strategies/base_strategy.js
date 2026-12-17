@@ -212,18 +212,18 @@ function BaseStrategy(strategyId, userId, options = {}) {
       for (const orderDetails of position.orders) {
         const { currentData, ...entryOrder } = orderDetails;
 
-        const reverseSide = entryOrder.tnxType === "BUY" ? "SELL" : "BUY";
+        const exitTnxType = entryOrder.tnxType === "BUY" ? "SELL" : "BUY";
         const ltp = currentData?.currentCandle?.close || entryOrder.price;
 
         const exitOrder = {
           ...entryOrder,
           id: undefined,
           parentId: entryOrder.id, // link to entry
-          tnxType: reverseSide,
+          tnxType: exitTnxType,
           price: ltp,
           orderId: `exit paper trade`,
           brokerage: calculateBrokerage(),
-          taxes: calculateCharges(ltp, entryOrder.quantity, reverseSide),
+          taxes: calculateCharges(ltp, entryOrder.quantity, exitTnxType),
         };
 
         exitOrders.push(exitOrder);

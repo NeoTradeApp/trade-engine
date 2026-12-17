@@ -1,10 +1,7 @@
-const { appEvents } = require("@events")
-const { REDIS, SERVICE_PROVIDERS, STRATEGY } = require("@constants")
-const { redisService, niftyIndexWatchService: niftyIndex, NiftyOptionsWatchService } = require("@services");
+const { STRATEGY } = require("@constants")
+const { niftyIndexWatchService: niftyIndex, NiftyOptionsWatchService } = require("@services");
 const { todayTimeIst, getNiftyWeeklyExpiry } = require("@utils");
 const BaseStrategy = require("./base_strategy");
-
-const { NIFTY_WEEKLY_EXPIRY } = process.env;
 
 function OptionSellStraddle(strategyId, userId, options) {
   BaseStrategy.call(this, strategyId, userId, options);
@@ -16,8 +13,6 @@ function OptionSellStraddle(strategyId, userId, options) {
   const noOfLots = 1;
   const TARGET = 30;
   const STOPLOSS = -30;
-  const BROKERAGE = 10;
-  const TAXES = 40;
   const TRADE_INTERVAL_IN_MINUTES = 60;
 
   const pointsToAmount = (point) => point * noOfLots * LOT_SIZE;
