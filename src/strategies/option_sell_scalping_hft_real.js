@@ -27,7 +27,6 @@ function OptionSellScalpingHftReal(strategyId, userId, options) {
       entryTime: todayTimeIst({ hour: 9, minute: 30 }),
       exitTime: todayTimeIst({ hour: 15, minute: 14 }),
       previousTradeDirection: "",
-      softOrderPrices: {},
     };
   };
 
@@ -71,8 +70,7 @@ function OptionSellScalpingHftReal(strategyId, userId, options) {
       const direction = order.tnxType === "SELL" ? -1 : 1;
       const quantity = Number(order.filledQuantity || order.quantity);
 
-      const softPrice = this.properties.softOrderPrices?.[order.id];
-      pnl += (currentPrice - (softPrice || order.price)) * direction * quantity;
+      pnl += (currentPrice - (order.softPrice || order.price)) * direction * quantity;
     });
 
     this.position.pnl = pnl;
@@ -115,16 +113,7 @@ function OptionSellScalpingHftReal(strategyId, userId, options) {
       description: `Sell ${niftyOption.scrip}`,
       orders: [
         this.prepareOrder(niftyOption, "SELL", noOfLots * LOT_SIZE),
-      ],
-    }).then((position) => {
-      let softOrderPrices = {};
-      (position?.orders || []).forEach((order) => {
-        if (order?.id) {
-          softOrderPrices[order?.id] = order?.price;
-        }
-      });
-
-      this.updateProperties({ softOrderPrices });
+      ].map((order) => ({ ...order, softPrice: order.price })),
     });
   };
 
@@ -146,7 +135,6 @@ function OptionSellScalpingHftReal(strategyId, userId, options) {
       this.updateProperties({
         previousTradeDirection,
         entryTime: todayTimeIst().add(TRADE_INTERVAL_IN_MINUTES, "minutes"),
-        softOrderPrices: {},
       });
     }
   };
